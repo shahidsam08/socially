@@ -1,0 +1,131 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  username  String   @unique
+  clerkId   String   @unique
+  name      String?
+  bio       String?
+  image     String?
+  location  String?
+  website   String?
+  createdAt DateTime @default(now()) // Member since 2020
+  updatedAt DateTime @updatedAt
+
+  //Relation 
+  posts    Post[] // one to many
+  comments Comment[] // one to many
+  likes    Like[] // one to many
+
+  followers Follows[] @relation("following") // users who follow this user
+  following Follows[] @relation("follower") // users follow other user
+
+  notifications        Notification[] @relation("userNotification") // notification recieved by user 
+  notificationsCreated Notification[] @relation("notificationCreator") // notification triggered by user
+}
+
+model Post {
+  id        String   @id @default(cuid())
+  authorId  String
+  content   String?
+  image     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relation
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  // Cascade delete mean if this author is deleted all the post is related to this user in also deleted.
+  comments      Comment[]
+  likes         Like[]
+  notifications Notification[]
+}
+
+// comment model
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  authorId  String
+  postId    String
+  createdAt DateTime @default(now())
+
+  // relation
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  notifications Notification[]
+
+  @@index([authorId, postId]) // composite index for the faster queries
+}
+
+/// model like
+model Like {
+  id        String   @id @default(cuid())
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  // relation 
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId]) // It prevent to user give the any post more than one likes.
+  @@index([userId, postId]) // composite index for the faster queries
+}
+
+// Follows model
+model Follows {
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  // relation
+  follower  User @relation("follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId]) // composite primary keys prevent the duplicate key
+  @@index([followerId, followingId]) //composite index for faster queries
+}
+
+// notification mode
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  creatorId String
+  type      NotificationType
+  read      Boolean          @default(false)
+  postId    String?
+  commentId String?
+  createdAt DateTime         @default(now())
+
+  // relation 
+  user   User @relation("userNotification", fields: [userId], references: [id], onDelete: Cascade)
+  create User @relation("notificationCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+
+  post    Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  comment Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+// Notification type
+enum NotificationType {
+  LIKE
+  COMMENT
+  FOLLOW
+}
